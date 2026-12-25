@@ -183,6 +183,18 @@ Random.seed!(0)
         end
     end
 
+    @testset "3D ultraspherical tensor products" begin
+        u, v, w = randn(4), randn(3), randn(5)
+        tensor(a, b, c) = a .* reshape(b, 1, :, 1) .* reshape(c, 1, 1, :)
+        X = tensor(u, v, w)
+        for (λ, μ) in ((1.0, -0.5), (1.0, 2.0), (2.0, 1.0), (0.1, 0.6), (2.6, 0.1), (0.1, 2.6))
+            a, b, c = map(z -> lib_ultra2ultra(z, λ, μ), (u, v, w))
+            @test th_ultra2ultra(X, λ, μ) ≈ tensor(a, b, c)
+            @test th_ultra2ultra(X, λ, μ, (3, 1)) ≈ tensor(a, v, c)
+            @test th_ultra2ultra(X, λ, μ, 3) ≈ tensor(u, v, c)
+        end
+    end
+
     @testset "inv" begin
         x = randn(10)
         pl = plan_th_cheb2leg!(x)
