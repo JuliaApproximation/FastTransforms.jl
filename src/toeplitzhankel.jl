@@ -284,6 +284,15 @@ end
 
 Ultra2UltraPlanTH(plans, λ₁, λ₂, dims) = Ultra2UltraPlanTH(plans, promote(λ₁, λ₂)..., dims)
 
+# Tensor plans reuse the vector transform on every fibre of an axis instead
+# of sizing all Toeplitz/FFT work arrays to the full tensor.
+function *(P::Ultra2UltraPlanTH{T,<:Tuple{Vararg{Ultra2UltraPlanTH}}}, A::AbstractArray) where T
+    for (p, d) in zip(P.plans, P.dims)
+        applydim!(v -> p * v, A, d, :)
+    end
+    A
+end
+
 function *(P::Ultra2UltraPlanTH, A::AbstractArray)
     ret = A
     if isapproxinteger(P.λ₂ - P.λ₁)
@@ -326,6 +335,11 @@ end
 
 
 function plan_th_ultra2ultra!(::Type{S}, mn, λ₁, λ₂, dims) where {S}
+    if length(mn) > 2
+        ds = dims isa Integer ? (dims,) : Tuple(dims)
+        plans = map(d -> plan_th_ultra2ultra!(S, (mn[d],), λ₁, λ₂), ds)
+        return Ultra2UltraPlanTH(plans, λ₁, λ₂, ds)
+    end
     if isapproxinteger(λ₂ - λ₁)
         # TODO: don't make extra plan
         plans = typeof(_good_plan_th_ultra2ultra!(S, mn, λ₂+0.1, λ₂, dims))[]
@@ -682,7 +696,7 @@ end
 
 plan_th_ultra2ultra!(::Type{S}, mn::NTuple{N,Int}, λ₁, λ₂, dims::UnitRange) where {N,S} = plan_th_ultra2ultra!(S, mn, λ₁, λ₂, tuple(dims...))
 plan_th_ultra2ultra!(::Type{S}, mn::Tuple{Int}, λ₁, λ₂, dims::Tuple{Int}=(1,)) where {S} = plan_th_ultra2ultra!(S, mn, λ₁, λ₂, dims...)
-plan_th_ultra2ultra!(::Type{S}, (m,n)::NTuple{2,Int}, λ₁, λ₂) where {S} = plan_th_ultra2ultra!(S, (m,n), λ₁, λ₂, (1,2))
+plan_th_ultra2ultra!(::Type{S}, mn::NTuple{N,Int}, λ₁, λ₂) where {S,N} = plan_th_ultra2ultra!(S, mn, λ₁, λ₂, ntuple(identity, Val(N)))
 plan_th_ultra2ultra!(arr::AbstractArray{T}, λ₁, λ₂, dims...) where T = plan_th_ultra2ultra!(T, size(arr), λ₁, λ₂, dims...)
 th_ultra2ultra(v, λ₁, λ₂, dims...) = plan_th_ultra2ultra!(eltype(v), size(v), λ₁, λ₂, dims...)*copy(v)
 
